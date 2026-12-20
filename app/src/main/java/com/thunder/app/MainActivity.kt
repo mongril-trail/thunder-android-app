@@ -1,11 +1,14 @@
 package com.thunder.app
 
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
@@ -53,27 +56,29 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-       
+        if (hasFocus && customView != null) {
+            setFullscreenBars(true)
+        }
     }
 
-private fun setFullscreenBars(enable: Boolean) {
-    val controller = WindowInsetsControllerCompat(window, window.decorView)
-    if (enable) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    private fun setFullscreenBars(enable: Boolean) {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (enable) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
             }
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-    } else {
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        controller.show(WindowInsetsCompat.Type.systemBars())
     }
-}
 
     private fun setupBackHandling() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -151,41 +156,43 @@ private fun setFullscreenBars(enable: Boolean) {
                 return true
             }
 
-override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-    if (customView != null) {
-        callback?.onCustomViewHidden()
-        return
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+
+                customView?.setBackgroundColor(Color.BLACK)
+                webView.visibility = View.GONE
+
+                val decorView = window.decorView as FrameLayout
+                decorView.addView(
+                    customView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+
+                setFullscreenBars(true)
+                decorView.post { setFullscreenBars(true) }
+            }
+
+            override fun onHideCustomView() {
+                val viewToRemove = customView ?: return
+                val decorView = window.decorView as FrameLayout
+                decorView.removeView(viewToRemove)
+                customView = null
+                customViewCallback?.onCustomViewHidden()
+                customViewCallback = null
+
+                webView.visibility = View.VISIBLE
+                setFullscreenBars(false)
+            }
+        }
     }
-    customView = view
-    customViewCallback = callback
-
-    customView?.setBackgroundColor(android.graphics.Color.BLACK)
-    webView.visibility = View.GONE
-
-    val decorView = window.decorView as FrameLayout
-    decorView.addView(
-        customView,
-        FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-    )
-
-    setFullscreenBars(true)
-    decorView.post { setFullscreenBars(true) }
-}
-
-override fun onHideCustomView() {
-    val viewToRemove = customView ?: return
-    val decorView = window.decorView as FrameLayout
-    decorView.removeView(viewToRemove)
-    customView = null
-    customViewCallback?.onCustomViewHidden()
-    customViewCallback = null
-
-    webView.visibility = View.VISIBLE
-    setFullscreenBars(false)
-}}
 
     private fun openExternalUrl(url: String) {
         if (url.isBlank()) return
@@ -452,7 +459,7 @@ override fun onHideCustomView() {
                             <button id="country" onclick="AndroidBridge.triggerEnterAction()">$enterBtnContent</button>
                         </div>
                         <div class="desc">
-                            <p>Watch &amp; download <a href="$adUrl">Thunder Telugu movies</a> in an excellent quality <br>@ smallest file size for smartphones, tablets, PC's.</p>
+                            <p>Watch & download <a href="$adUrl">Thunder Telugu movies</a> in an excellent quality <br>@ smallest file size for smartphones, tablets, PC's.</p>
                         </div>
                     </div>
                 </div>
@@ -478,7 +485,6 @@ override fun onHideCustomView() {
                 AndroidBridge.setAdModalState(true);
                 iframe.src = url;
 
-                // Fallback in case iframe onload never fires (blocked/slow host)
                 fallbackTimer = setTimeout(() => {
                     beginCountdown();
                 }, 2500);
@@ -510,7 +516,7 @@ override fun onHideCustomView() {
                     }
                     if (current <= 0) {
                         clearInterval(countdownTimer);
-                        btn.innerHTML = '&times;';
+                        btn.innerHTML = '×';
                         countdownReadyToClose = true;
                     }
                 }, 1000);
