@@ -178,6 +178,7 @@ class MainActivity : AppCompatActivity() {
 
                 setFullscreenBars(true)
                 decorView.post { setFullscreenBars(true) }
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
 
             override fun onHideCustomView() {
@@ -190,6 +191,7 @@ class MainActivity : AppCompatActivity() {
 
                 webView.visibility = View.VISIBLE
                 setFullscreenBars(false)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
     }
