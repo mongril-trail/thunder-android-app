@@ -185,7 +185,7 @@ override fun onHideCustomView() {
 
     webView.visibility = View.VISIBLE
     setFullscreenBars(false)
-}
+}}
 
     private fun openExternalUrl(url: String) {
         if (url.isBlank()) return
