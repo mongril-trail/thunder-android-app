@@ -476,38 +476,37 @@ webView.evaluateJavascript("startAdCountdown($escapedAd, $adTime);", null)
             let redirectTriggered = false;
             let countdownReadyToClose = false;
 
-            function startAdCountdown(url, seconds) {
-                clearTimers();
-                countdownStarted = false;
-                redirectTriggered = false;
-                countdownReadyToClose = false;
+           let adCountdownSeconds = 3;
 
-                const btn = document.getElementById('adActionBtn');
-                const iframe = document.getElementById('adIframe');
-                btn.textContent = String(seconds);
-                document.getElementById('adModal').style.display = 'flex';
-                AndroidBridge.setAdModalState(true);
-                iframe.src = url;
+function startAdCountdown(url, seconds) {
+    clearTimers();
+    countdownStarted = false;
+    redirectTriggered = false;
+    countdownReadyToClose = false;
 
-                fallbackTimer = setTimeout(() => {
-                    beginCountdown();
-                }, 2500);
-            }
+    const parsed = Number(seconds);
+    adCountdownSeconds = Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 3;
 
-            function onAdIframeLoaded() {
-                if (document.getElementById('adModal').style.display === 'flex') {
-                    beginCountdown();
-                }
-            }
+    const btn = document.getElementById('adActionBtn');
+    const iframe = document.getElementById('adIframe');
+    btn.textContent = String(adCountdownSeconds);
+    document.getElementById('adModal').style.display = 'flex';
+    AndroidBridge.setAdModalState(true);
+    iframe.src = url;
 
-            function beginCountdown() {
-                if (countdownStarted) return;
-                countdownStarted = true;
-                clearTimeout(fallbackTimer);
+    fallbackTimer = setTimeout(() => {
+        beginCountdown();
+    }, 2500);
+}
 
-                let current = seconds;
-                const btn = document.getElementById('adActionBtn');
-                btn.textContent = String(current);
+function beginCountdown() {
+    if (countdownStarted) return;
+    countdownStarted = true;
+    clearTimeout(fallbackTimer);
+
+    let current = adCountdownSeconds;
+    const btn = document.getElementById('adActionBtn');
+    btn.textContent = String(current);
 
                 countdownTimer = setInterval(() => {
                     current -= 1;
