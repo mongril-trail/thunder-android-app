@@ -432,7 +432,7 @@ webView.evaluateJavascript("startAdCountdown($escapedAd, $adTime);", null)
             <div id="adModal">
                 <div class="ad-modal-content">
                     <button id="adActionBtn" class="ad-close-btn" onclick="handleAdBtnClick()">3</button>
-                    <iframe id="adIframe" class="ad-iframe" src="" onload="onAdIframeLoaded()"></iframe>
+                    <iframe id="adIframe" class="ad-iframe" src="" onload=""></iframe>
                 </div>
             </div>
 
