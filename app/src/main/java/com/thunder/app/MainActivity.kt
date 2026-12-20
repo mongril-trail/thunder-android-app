@@ -5,8 +5,15 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Message
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.*
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -16,18 +23,22 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
-    private var targetUrl: String = ""
+    private var targetUrl: String = "https://moviesbooster.rf.gd/"
     private var adUrl: String = ""
-    private var shareUrl: String = ""
+    private var shareUrl: String = "https://moviesbooster.rf.gd/"
     private var toggleContentUrl: String = ""
     private var isAppActive: Boolean = true
     private var appVersion: String = "v 1.0"
-    private var noticeMessage: String = "App no longer in service try searching online for new apk."
+    private var noticeMessage: String = "App no longer available."
 
     private var isToggleActive: Boolean = false
-    private val scope = CoroutineScope(Dispatchers.Main + Job())
+    private var isAdModalOpen: Boolean = false
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
-    private val rawConfigUrl = "https://raw.githubusercontent.com/mongril-trail/thunder-android-app/main/config.json"
+    private val scope = CoroutineScope(Dispatchers.Main + Job())
+    private val rawConfigUrl =
+        "https://raw.githubusercontent.com/mongril-trail/thunder-android-app/main/config.json"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,8 +46,52 @@ class MainActivity : AppCompatActivity() {
 
         webView = findViewById(R.id.webView)
 
+        enableImmersiveFullscreen()
         setupWebView()
+        setupBackHandling()
         fetchRemoteConfig()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableImmersiveFullscreen()
+        }
+    }
+
+    private fun enableImmersiveFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    private fun setupBackHandling() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    customView != null -> {
+                        webView.webChromeClient?.onHideCustomView()
+                    }
+                    isAdModalOpen -> {
+                        webView.evaluateJavascript("closeAdPopup();", null)
+                    }
+                    else -> {
+                        showExitDialog()
+                    }
+                }
+            }
+        })
+    }
+
+    private fun showExitDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Exit Game / App")
+            .setMessage("Do you want to exit?")
+            .setPositiveButton("Yes") { _, _ -> finish() }
+            .setNegativeButton("No", null)
+            .show()
     }
 
     private fun setupWebView() {
@@ -45,90 +100,123 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
+            mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
 
         webView.addJavascriptInterface(WebAppInterface(), "AndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                if (isToggleActive) {
-                    return true
-                }
-                return false
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                return isToggleActive
             }
         }
 
-       webView.webChromeClient = object : WebChromeClient() {
-    
-    // 1. Existing popup blocker logic
-    override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
-        if (isToggleActive) return false
-        // ... (your existing popup code)
-        return true
-    }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (isToggleActive) return false
 
-    // 2. ADD FULLSCREEN VIDEO HANDLERS HERE:
-    private var customView: View? = null
-    private var customViewCallback: CustomViewCallback? = null
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val dummyWebView = WebView(this@MainActivity)
+                dummyWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val openedUrl = request?.url?.toString().orEmpty()
+                        if (openedUrl.isNotEmpty()) {
+                            openExternalUrl(openedUrl)
+                        }
+                        return true
+                    }
+                }
+                transport.webView = dummyWebView
+                resultMsg.sendToTarget()
+                return true
+            }
 
-    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-        // If a view already exists, then skip
-        if (customView != null) {
-            callback?.onCustomViewHidden()
-            return
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+
+                webView.visibility = View.GONE
+                val decorView = window.decorView as FrameLayout
+                decorView.addView(
+                    customView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                enableImmersiveFullscreen()
+            }
+
+            override fun onHideCustomView() {
+                val viewToRemove = customView ?: return
+                val decorView = window.decorView as FrameLayout
+                decorView.removeView(viewToRemove)
+                customView = null
+                customViewCallback?.onCustomViewHidden()
+                customViewCallback = null
+
+                webView.visibility = View.VISIBLE
+                enableImmersiveFullscreen()
+            }
         }
-
-        customView = view
-        customViewCallback = callback
-
-        // Hide your normal WebView content and show the fullscreen video container
-        webView.visibility = View.GONE
-        
-        // Add the fullscreen video view to your activity's root layout
-        val decorView = window.decorView as android.widget.FrameLayout
-        decorView.addView(customView, android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-        ))
     }
 
-    override fun onHideCustomView() {
-        val decorView = window.decorView as android.widget.FrameLayout
-        decorView.removeView(customView)
-        customView = null
-        customViewCallback?.onCustomViewHidden()
-
-        // Restore your WebView visibility
-        webView.visibility = View.VISIBLE
-    }
-}
+    private fun openExternalUrl(url: String) {
+        if (url.isBlank()) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     inner class WebAppInterface {
         @JavascriptInterface
         fun triggerEnterAction() {
             runOnUiThread {
-                // 1. Open target URL in Chrome (external browser)
-                if (targetUrl.isNotEmpty()) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
+                if (adUrl.isNotBlank()) {
+                    val escapedAd = JSONObject.quote(adUrl)
+                    webView.evaluateJavascript("startAdCountdown($escapedAd);", null)
+                } else {
+                    openExternalUrl(targetUrl)
                 }
-                // 2. Open ad URL inside the in-app popup modal
-                if (adUrl.isNotEmpty()) {
-                    webView.evaluateJavascript("showAdPopup('$adUrl');", null)
-                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openTargetInBrowser() {
+            runOnUiThread {
+                openExternalUrl(targetUrl)
+            }
+        }
+
+        @JavascriptInterface
+        fun setAdModalState(isOpen: Boolean) {
+            runOnUiThread {
+                isAdModalOpen = isOpen
             }
         }
 
         @JavascriptInterface
         fun triggerShareAction() {
             runOnUiThread {
-                val shareIntent = Intent().apply {
-                    action = Intent.ACTION_SEND
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, shareUrl)
                 }
@@ -140,6 +228,7 @@ class MainActivity : AppCompatActivity() {
         fun toggleMode() {
             runOnUiThread {
                 isToggleActive = !isToggleActive
+                isAdModalOpen = false
                 if (isToggleActive) {
                     loadToggleContent()
                 } else {
@@ -169,15 +258,14 @@ class MainActivity : AppCompatActivity() {
                     shareUrl = json.optString("share_url", shareUrl)
                     toggleContentUrl = json.optString("toggle_content_url", "")
                     noticeMessage = json.optString("notice_message", noticeMessage)
-
-                    withContext(Dispatchers.Main) {
-                        renderHomeView()
-                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
+            } finally {
                 withContext(Dispatchers.Main) {
-                    renderHomeView()
+                    if (!isToggleActive) {
+                        renderHomeView()
+                    }
                 }
             }
         }
@@ -188,7 +276,8 @@ class MainActivity : AppCompatActivity() {
             var rawHtml = "<h3>Restricted Mode Active</h3>"
             if (toggleContentUrl.isNotEmpty()) {
                 try {
-                    val connection = URL("$toggleContentUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
+                    val connection =
+                        URL("$toggleContentUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
                     connection.connectTimeout = 5000
                     connection.readTimeout = 5000
                     if (connection.responseCode == 200) {
@@ -201,7 +290,7 @@ class MainActivity : AppCompatActivity() {
 
             val overlayCssAndJs = """
                 <style>
-                .toggle-circle-btn { position: fixed; top: 10px; left: 10px; width: 40px; height: 40px; border-radius: 50%; background: #444; border: 1px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; z-index: 999999; }
+                .toggle-circle-btn { position: fixed; top: 18px; left: 18px; width: 40px; height: 40px; border-radius: 50%; background: #444; border: 1px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; z-index: 999999; }
                 .toggle-circle-btn:hover { background: black; }
                 .toggle-svg { width: 20px; height: 20px; }
                 .track-path { fill: red; stroke: #fff; stroke-width: 40px; transition: fill 0.3s ease; }
@@ -218,7 +307,13 @@ class MainActivity : AppCompatActivity() {
             val completeToggleHtml = rawHtml + overlayCssAndJs
 
             withContext(Dispatchers.Main) {
-                webView.loadDataWithBaseURL("https://thunder.app", completeToggleHtml, "text/html", "UTF-8", null)
+                webView.loadDataWithBaseURL(
+                    "https://thunder.app",
+                    completeToggleHtml,
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
             }
         }
     }
@@ -242,7 +337,7 @@ class MainActivity : AppCompatActivity() {
             body{width:100vw;height:100vh;background:#1d1d1d;color:#373737;margin:0;padding:0;font-family:Raleway,Helvetica,Arial,sans-serif}
             *{box-sizing:border-box;font-family:Raleway,Helvetica,Arial,sans-serif}
             .container{width:600px;transform:translate(-50%,-50%);top:45%;left:50%;margin:0;position:absolute;background:#222;display:flex;align-items:center;justify-content:flex-start;flex-direction:column;padding:30px 0;border-radius:5px;border:1px solid #2f2f2f;box-shadow:#111 0 0 8px 0}
-            .pp-static-teaser{position:fixed;right:0;top:0;padding:8px 10px;background:#333;box-sizing:border-box;font-size:12px;font-family:Raleway,serif;display:flex;justify-content:center;align-items:center;margin-top:15px;color:red;border-top-left-radius:4px;border-bottom-left-radius:4px}
+            .pp-static-teaser{position:fixed;right:0;top:64px;padding:8px 10px;background:#333;box-sizing:border-box;font-size:12px;font-family:Raleway,serif;display:flex;justify-content:center;align-items:center;color:red;border-top-left-radius:4px;border-bottom-left-radius:4px}
             #logo{width:150px;height:60px;text-align:center}
             .inner-container{width:100%}
             .bottom{text-align:center;margin-top:0;max-width:90%;position:relative;margin:0 auto}
@@ -254,22 +349,21 @@ class MainActivity : AppCompatActivity() {
             #country{width:150px}
             .desc p{font-size:12px}
             .desc p a:link,a:visited,a:hover{text-decoration:none;color:#ccc}
-            
-            .share-circle-btn { position: fixed; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%; background: #444; border: 1px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; z-index: 9999; }
+
+            .share-circle-btn { position: fixed; top: 18px; right: 18px; width: 40px; height: 40px; border-radius: 50%; background: #444; border: 1px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; z-index: 9999; }
             .share-circle-btn:hover { background: black; }
             .share-circle-btn svg { width: 20px; height: 20px; }
-            .toggle-circle-btn { position: fixed; top: 10px; left: 10px; width: 40px; height: 40px; border-radius: 50%; background: #444; border: 1px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; z-index: 9999; }
+            .toggle-circle-btn { position: fixed; top: 18px; left: 18px; width: 40px; height: 40px; border-radius: 50%; background: #444; border: 1px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; z-index: 9999; }
             .toggle-circle-btn:hover { background: black; }
             .toggle-svg { width: 20px; height: 20px; }
             .track-path { fill: none; stroke: #fff; stroke-width: 40px; transition: fill 0.3s ease; }
             .slider-circle { fill: #fff; transform-origin: center; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
 
-            /* Ad Modal Popup Overlay */
             #adModal {
                 display: none;
                 position: fixed;
                 top: 0; left: 0; width: 100vw; height: 100vh;
-                background: rgba(0, 0, 0, 0.85);
+                background: rgba(0, 0, 0, 0.88);
                 z-index: 99999;
                 align-items: center;
                 justify-content: center;
@@ -288,13 +382,14 @@ class MainActivity : AppCompatActivity() {
                 position: absolute;
                 top: 10px;
                 right: 15px;
-                width: 38px;
+                min-width: 38px;
                 height: 38px;
+                padding: 0 10px;
                 background: #ff0000;
                 color: #fff;
                 border: none;
-                border-radius: 50%;
-                font-size: 22px;
+                border-radius: 999px;
+                font-size: 18px;
                 font-weight: bold;
                 cursor: pointer;
                 z-index: 100000;
@@ -303,15 +398,8 @@ class MainActivity : AppCompatActivity() {
                 justify-content: center;
                 box-shadow: 0 2px 8px rgba(0,0,0,0.5);
             }
-            .ad-close-btn:hover {
-                background: #000;
-            }
-            .ad-iframe {
-                width: 100%;
-                height: 100%;
-                border: none;
-                background: #fff;
-            }
+            .ad-close-btn:hover { background: #000; }
+            .ad-iframe { width: 100%; height: 100%; border: none; background: #fff; }
 
             @media only screen and (max-width:600px){.container{width:90%}#country{width:100%;margin-right:0}.bottom{margin-top:1em;max-width:90%}}
             @media only screen and (max-width:480px){.container{padding:20px}.bottom h2{font-size:24px}.buttons button{margin-right:0}}
@@ -319,11 +407,10 @@ class MainActivity : AppCompatActivity() {
             </head>
             <body>
 
-            <!-- Ad Popup Modal -->
             <div id="adModal">
                 <div class="ad-modal-content">
-                    <button class="ad-close-btn" onclick="closeAdPopup()">&times;</button>
-                    <iframe id="adIframe" class="ad-iframe" src=""></iframe>
+                    <button id="adActionBtn" class="ad-close-btn" onclick="handleAdBtnClick()">3</button>
+                    <iframe id="adIframe" class="ad-iframe" src="" onload="onAdIframeLoaded()"></iframe>
                 </div>
             </div>
 
@@ -362,13 +449,81 @@ class MainActivity : AppCompatActivity() {
             </div>
 
             <script>
-            function showAdPopup(url) {
-                document.getElementById('adIframe').src = url;
+            let countdownTimer = null;
+            let fallbackTimer = null;
+            let countdownStarted = false;
+            let redirectTriggered = false;
+            let countdownReadyToClose = false;
+
+            function startAdCountdown(url) {
+                clearTimers();
+                countdownStarted = false;
+                redirectTriggered = false;
+                countdownReadyToClose = false;
+
+                const btn = document.getElementById('adActionBtn');
+                const iframe = document.getElementById('adIframe');
+                btn.textContent = '3';
                 document.getElementById('adModal').style.display = 'flex';
+                AndroidBridge.setAdModalState(true);
+                iframe.src = url;
+
+                // Fallback in case iframe onload never fires (blocked/slow host)
+                fallbackTimer = setTimeout(() => {
+                    beginCountdown();
+                }, 2500);
             }
+
+            function onAdIframeLoaded() {
+                if (document.getElementById('adModal').style.display === 'flex') {
+                    beginCountdown();
+                }
+            }
+
+            function beginCountdown() {
+                if (countdownStarted) return;
+                countdownStarted = true;
+                clearTimeout(fallbackTimer);
+
+                let current = 3;
+                const btn = document.getElementById('adActionBtn');
+                btn.textContent = String(current);
+
+                countdownTimer = setInterval(() => {
+                    current -= 1;
+                    if (current >= 1) {
+                        btn.textContent = String(current);
+                    }
+                    if (current === 1 && !redirectTriggered) {
+                        redirectTriggered = true;
+                        AndroidBridge.openTargetInBrowser();
+                    }
+                    if (current <= 0) {
+                        clearInterval(countdownTimer);
+                        btn.innerHTML = '&times;';
+                        countdownReadyToClose = true;
+                    }
+                }, 1000);
+            }
+
+            function handleAdBtnClick() {
+                if (countdownReadyToClose) {
+                    closeAdPopup();
+                }
+            }
+
             function closeAdPopup() {
+                clearTimers();
                 document.getElementById('adModal').style.display = 'none';
                 document.getElementById('adIframe').src = '';
+                AndroidBridge.setAdModalState(false);
+            }
+
+            function clearTimers() {
+                if (countdownTimer) clearInterval(countdownTimer);
+                if (fallbackTimer) clearTimeout(fallbackTimer);
+                countdownTimer = null;
+                fallbackTimer = null;
             }
             </script>
             </body>
