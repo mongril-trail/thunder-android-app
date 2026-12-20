@@ -903,9 +903,9 @@
   const type = selectedMedia.media_type;
   
   if (type === 'tv') {
-    player.src = `https://vidfast.vc/tv/${selectedMedia.id}/${selectedSeason}/${selectedEpisode}?theme=e50914&autoPlay=${autoPlay}`;
+    player.src = `https://embed.vidrift.net/embed/tv/${selectedMedia.id}/${selectedSeason}/${selectedEpisode}?theme=e50914&autoPlay=${autoPlay}`;
   } else {
-    player.src = `https://vidfast.vc/movie/${selectedMedia.id}?theme=e50914&autoPlay=${autoPlay}`;
+    player.src = `https://embed.vidrift.net/embed/movie/${selectedMedia.id}?theme=e50914&autoPlay=${autoPlay}`;
   }
 }
 
