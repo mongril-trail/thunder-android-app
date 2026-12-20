@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.view.View
+import android.content.pm.ActivityInfo
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
