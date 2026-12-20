@@ -23,9 +23,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
-    private var targetUrl: String = "https://moviesbooster.rf.gd/"
+    private var targetUrl: String = ""
     private var adUrl: String = ""
-    private var shareUrl: String = "https://moviesbooster.rf.gd/"
+    private var shareUrl: String = ""
     private var toggleContentUrl: String = ""
     private var isAppActive: Boolean = true
     private var appVersion: String = "v 1.0"
@@ -46,7 +46,6 @@ class MainActivity : AppCompatActivity() {
 
         webView = findViewById(R.id.webView)
 
-        enableImmersiveFullscreen()
         setupWebView()
         setupBackHandling()
         fetchRemoteConfig()
@@ -54,18 +53,27 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            enableImmersiveFullscreen()
-        }
+       
     }
 
-    private fun enableImmersiveFullscreen() {
+private fun setFullscreenBars(enable: Boolean) {
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    if (enable) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.systemBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        controller.show(WindowInsetsCompat.Type.systemBars())
     }
+}
 
     private fun setupBackHandling() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -87,7 +95,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showExitDialog() {
         AlertDialog.Builder(this)
-            .setTitle("Exit Game / App")
+            .setTitle("Exit App")
             .setMessage("Do you want to exit?")
             .setPositiveButton("Yes") { _, _ -> finish() }
             .setNegativeButton("No", null)
@@ -143,39 +151,41 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
 
-            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                if (customView != null) {
-                    callback?.onCustomViewHidden()
-                    return
-                }
-                customView = view
-                customViewCallback = callback
-
-                webView.visibility = View.GONE
-                val decorView = window.decorView as FrameLayout
-                decorView.addView(
-                    customView,
-                    FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
-                enableImmersiveFullscreen()
-            }
-
-            override fun onHideCustomView() {
-                val viewToRemove = customView ?: return
-                val decorView = window.decorView as FrameLayout
-                decorView.removeView(viewToRemove)
-                customView = null
-                customViewCallback?.onCustomViewHidden()
-                customViewCallback = null
-
-                webView.visibility = View.VISIBLE
-                enableImmersiveFullscreen()
-            }
-        }
+override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+    if (customView != null) {
+        callback?.onCustomViewHidden()
+        return
     }
+    customView = view
+    customViewCallback = callback
+
+    customView?.setBackgroundColor(android.graphics.Color.BLACK)
+    webView.visibility = View.GONE
+
+    val decorView = window.decorView as FrameLayout
+    decorView.addView(
+        customView,
+        FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+    )
+
+    setFullscreenBars(true)
+    decorView.post { setFullscreenBars(true) }
+}
+
+override fun onHideCustomView() {
+    val viewToRemove = customView ?: return
+    val decorView = window.decorView as FrameLayout
+    decorView.removeView(viewToRemove)
+    customView = null
+    customViewCallback?.onCustomViewHidden()
+    customViewCallback = null
+
+    webView.visibility = View.VISIBLE
+    setFullscreenBars(false)
+}
 
     private fun openExternalUrl(url: String) {
         if (url.isBlank()) return
