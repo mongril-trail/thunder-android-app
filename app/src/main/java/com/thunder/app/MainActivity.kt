@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
 
     private var targetUrl: String = ""
     private var adUrl: String = ""
+    private var adTime: Int = 3
     private var shareUrl: String = ""
     private var toggleContentUrl: String = ""
     private var isAppActive: Boolean = true
@@ -210,8 +211,8 @@ class MainActivity : AppCompatActivity() {
         fun triggerEnterAction() {
             runOnUiThread {
                 if (adUrl.isNotBlank()) {
-                    val escapedAd = JSONObject.quote(adUrl)
-                    webView.evaluateJavascript("startAdCountdown($escapedAd);", null)
+                   val escapedAd = JSONObject.quote(adUrl)
+webView.evaluateJavascript("startAdCountdown($escapedAd, $adTime);", null)
                 } else {
                     openExternalUrl(targetUrl)
                 }
@@ -274,6 +275,7 @@ class MainActivity : AppCompatActivity() {
                     appVersion = json.optString("app_version", appVersion)
                     targetUrl = json.optString("target_url", targetUrl)
                     adUrl = json.optString("ad_url", "")
+                    adTime = json.optInt("ad_time", 3).coerceAtLeast(1)
                     shareUrl = json.optString("share_url", shareUrl)
                     toggleContentUrl = json.optString("toggle_content_url", "")
                     noticeMessage = json.optString("notice_message", noticeMessage)
@@ -474,7 +476,7 @@ class MainActivity : AppCompatActivity() {
             let redirectTriggered = false;
             let countdownReadyToClose = false;
 
-            function startAdCountdown(url) {
+            function startAdCountdown(url, seconds) {
                 clearTimers();
                 countdownStarted = false;
                 redirectTriggered = false;
@@ -482,7 +484,7 @@ class MainActivity : AppCompatActivity() {
 
                 const btn = document.getElementById('adActionBtn');
                 const iframe = document.getElementById('adIframe');
-                btn.textContent = '3';
+                btn.textContent = String(seconds);
                 document.getElementById('adModal').style.display = 'flex';
                 AndroidBridge.setAdModalState(true);
                 iframe.src = url;
@@ -503,7 +505,7 @@ class MainActivity : AppCompatActivity() {
                 countdownStarted = true;
                 clearTimeout(fallbackTimer);
 
-                let current = 3;
+                let current = seconds;
                 const btn = document.getElementById('adActionBtn');
                 btn.textContent = String(current);
 
